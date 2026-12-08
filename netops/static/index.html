@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NetOps — Cihaz Yönetimi</title>
+<style>
+:root{--bg:#0f141b;--card:#171d26;--line:#28303c;--tx:#e6edf3;--mu:#8b98a5;
+--ok:#2ea043;--bad:#da3633;--warn:#d29922;--ac:#316dca}
+*{box-sizing:border-box}
+body{margin:0;padding:20px;background:var(--bg);color:var(--tx);
+font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;font-size:14px}
+.wrap{max-width:1240px;margin:0 auto}
+header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:18px}
+h1{font-size:22px;margin:0}
+.pill{padding:5px 12px;border-radius:999px;font-size:12px;background:#1c232d;border:1px solid var(--line)}
+.pill.on{background:rgba(46,160,67,.15);border-color:var(--ok);color:#56d364}
+.pill.off{background:rgba(218,54,51,.12);border-color:var(--bad);color:#ff7b72}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}
+.tabs button{background:var(--card);border:1px solid var(--line);color:var(--mu);
+padding:9px 15px;border-radius:10px;cursor:pointer;font-size:13px}
+.tabs button.active{background:var(--ac);border-color:var(--ac);color:#fff}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+.card h2{font-size:16px;margin:0 0 12px}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;align-items:end}
+label{display:block;font-size:12px;color:var(--mu);margin-bottom:4px}
+input,select,textarea{width:100%;padding:9px;background:#0d1117;border:1px solid var(--line);
+border-radius:8px;color:var(--tx);font-size:13px;font-family:inherit}
+button{padding:9px 15px;background:var(--ac);border:1px solid var(--ac);color:#fff;
+border-radius:8px;cursor:pointer;font-size:13px}
+button:hover{filter:brightness(1.15)}
+button.g{background:var(--ok);border-color:var(--ok)}
+button.r{background:var(--bad);border-color:var(--bad)}
+button.ghost{background:transparent;border:1px solid var(--line);color:var(--mu)}
+.hide{display:none}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:9px;border-bottom:1px solid var(--line);font-size:13px}
+th{color:var(--mu);font-weight:600}
+.out{background:#0a0d12;border:1px solid var(--line);border-radius:8px;padding:12px;
+font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;
+max-height:420px;overflow:auto;white-space:pre-wrap;line-height:1.5}
+.add{color:#3fb950}.del{color:#f85149}.meta{color:var(--mu)}
+.badge{padding:2px 8px;border-radius:6px;font-size:11px;background:#1c232d;border:1px solid var(--line)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:820px){.grid2{grid-template-columns:1fr}}
+.msg{padding:10px 14px;border-radius:8px;margin-bottom:12px;font-size:13px}
+.msg.ok{background:rgba(46,160,67,.12);border:1px solid var(--ok)}
+.msg.err{background:rgba(218,54,51,.12);border:1px solid var(--bad)}
+.search{margin:10px 0}
+.search input{max-width:340px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>🌐 NetOps — Cihaz Yönetimi</h1>
+      <div style="color:var(--mu);font-size:12.5px">backup · komut · diff · restore</div>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center">
+      <span class="pill off" id="periodPill">Zamanlayıcı kapalı</span>
+      <button class="ghost" id="periodToggle">Aç/Kapat</button>
+    </div>
+  </header>
+
+  <div id="msg"></div>
+
+  <div class="tabs">
+    <button class="active" data-t="devices">Cihazlar</button>
+    <button data-t="backups">Yedekler</button>
+    <button data-t="cli">Komutlar</button>
+    <button data-t="diff">Diff</button>
+    <button data-t="settings">Ayarlar</button>
+  </div>
+
+  <!-- CIHAZLAR -->
+  <div id="devices" class="pane">
+    <div class="card">
+      <h2>Cihaz ekle</h2>
+      <div class="row">
+        <div><label>Ad</label><input id="dName" placeholder="sw-core-01"></div>
+        <div><label>Vendor</label>
+          <select id="dVendor">
+            <option value="cisco_ios">Cisco IOS</option>
+            <option value="cisco_nxos">Cisco NX-OS</option>
+            <option value="juniper_junos">Juniper JunOS</option>
+            <option value="fortinet_fortigate">FortiGate</option>
+            <option value="f5_bigip">F5 BIG-IP</option>
+            <option value="dell_netvisor_os10">Dell Netvisor OS10</option>
+          </select>
+        </div>
+        <div><label>Host</label><input id="dHost" placeholder="192.168.1.1"></div>
+        <div><button id="dAdd">Ekle</button></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Cihazlar <span id="dCount" class="badge" style="margin-left:6px">0</span></h2>
+      <table><thead><tr><th>Ad</th><th>Vendor</th><th>Host</th><th>Yedek</th><th></th></tr></thead>
+      <tbody id="dBody"></tbody></table>
+    </div>
+  </div>
+
+  <!-- YEDEKLER -->
+  <div id="backups" class="pane hide">
+    <div class="card">
+      <h2>Yedekler</h2>
+      <div class="row">
+        <div><label>Cihaz</label><select id="bDev"></select></div>
+        <div><button class="g" id="bTake">Yeni yedek al</button></div>
+        <div><button class="ghost" id="bRefresh">Listele</button></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Arşiv <span id="bCount" class="badge" style="margin-left:6px">0</span></h2>
+      <table><thead><tr><th>Dosya</th><th>İşlem</th></tr></thead>
+      <tbody id="bBody"></tbody></table>
+      <div id="bRestoreInfo" style="color:var(--mu);font-size:12px;margin-top:10px"></div>
+    </div>
+    <div class="card">
+      <h2>Restore</h2>
+      <div class="row">
+        <div><label>Cihaz</label><select id="rDev"></select></div>
+        <div><label>Yedek</label><select id="rFile"></select></div>
+        <div><button class="r" id="rRun">Geri yükle</button></div>
+      </div>
+      <div class="out" id="rOut" style="margin-top:12px">Restore çıktıları burada belirecek.</div>
+    </div>
+  </div>
+
+  <!-- KOMUTLAR -->
+  <div id="cli" class="pane hide">
+    <div class="card">
+      <h2>Ön tanımlı komutlar / serbest komut</h2>
+      <div class="row">
+        <div><label>Cihaz</label><select id="cDev"></select></div>
+        <div><label>Komut</label><input id="cCmd" placeholder="show running-config"></div>
+        <div><button id="cRun">Çalıştır</button></div>
+      </div>
+      <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap" id="presetRow"></div>
+    </div>
+    <div class="card">
+      <h2>Çıktı</h2>
+      <div class="search"><input id="cSearch" placeholder="çıktıda ara..."></div>
+      <div class="out" id="cOut">Bir komut çalıştır, çıktı burada belirecek.</div>
+    </div>
+  </div>
+
+  <!-- DIFF -->
+  <div id="diff" class="pane hide">
+    <div class="card">
+      <h2>Yedekler arası fark</h2>
+      <div class="row">
+        <div><label>Cihaz</label><select id="xDev"></select></div>
+        <div><label>Eski</label><select id="xA"></select></div>
+        <div><label>Yeni</label><select id="xB"></select></div>
+        <div><button id="xDiff">Farkı göster</button></div>
+      </div>
+    </div>
+    <div class="card"><h2>Sonuç</h2><div class="out" id="xDiffOut">Seçim yapın.</div></div>
+  </div>
+
+  <!-- AYARLAR -->
+  <div id="settings" class="pane hide">
+    <div class="card">
+      <h2>Bağlantı ve saklama</h2>
+      <div class="row">
+        <div><label>SSH kullanıcı</label><input id="sUser"></div>
+        <div><label>SSH port</label><input id="sPort" type="number"></div>
+        <div><label>Saklanan yedek sayısı</label><input id="sKeep" type="number" min="1" max="50"></div>
+        <div><label>Periyot (dk)</label><input id="sIv" type="number" min="5"></div>
+        <div><button id="sSave">Kaydet</button></div>
+      </div>
+      <p style="color:var(--mu);font-size:12px;margin:12px 0 0">
+        Anahtar dosyası: <code>data/ssh_key.pem</code> · restore komutları vendor bazlı <code>config.json → restore_commands</code> içinden düzenlenebilir.
+      </p>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+
+function msg(text, kind='ok', ms=3200){
+  const el = $('#msg');
+  el.innerHTML = `<div class="msg ${kind}">${text}</div>`;
+  setTimeout(()=>{ if(el.firstChild) el.innerHTML=''; }, ms);
+}
+async function api(url, opt){
+  const r = await fetch(url, opt);
+  const d = await r.json().catch(()=>({error:'gecersiz yanit'}));
+  if(!r.ok) throw new Error(d.error || ('HTTP '+r.status));
+  return d;
+}
+const post = (url, body) => api(url, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body||{})});
+const del  = url => api(url, {method:'DELETE'});
+
+// sekmeler
+$$('.tabs button').forEach(b => b.onclick = () => {
+  $$('.tabs button').forEach(x=>x.classList.remove('active'));
+  b.classList.add('active');
+  $$('.pane').forEach(p=>p.classList.add('hide'));
+  $('#'+b.dataset.t).classList.remove('hide');
+});
+
+// cihazlar
+async function loadDevices(){
+  const d = await api('/api/devices');
+  const names = Object.keys(d);
+  $('#dCount').textContent = names.length;
+  $('#dBody').innerHTML = names.length ? names.map(n => `
+    <tr>
+      <td><b>${n}</b></td>
+      <td><span class="badge">${d[n].vendor}</span></td>
+      <td>${d[n].host}</td>
+      <td><button class="ghost" onclick="loadBackupsFor('${n}')">yedek</button></td>
+      <td><button class="r" onclick="rmDevice('${n}')">sil</button></td>
+    </tr>`).join('')
+    : '<tr><td colspan="5" style="color:var(--mu)">Henüz cihaz yok.</td></tr>';
+  ['#bDev','#cDev','#xDev'].forEach(id=>{
+    $(id).innerHTML = names.map(n=>`<option>${n}</option>`).join('') || '<option>cihaz yok</option>';
+  });
+  loadPresets();
+  loadRestoreFiles();
+}
+
+$('#dAdd').onclick = async () => {
+  const name = $('#dName').value.trim(), host = $('#dHost').value.trim();
+  if(!name || !host) return msg('Ad ve host zorunlu','err');
+  try{
+    await post('/api/devices', {name, vendor:$('#dVendor').value, host});
+    $('#dName').value=''; $('#dHost').value='';
+    msg('Cihaz eklendi'); loadDevices();
+  }catch(e){ msg('Hata: '+e.message,'err'); }
+};
+
+async function rmDevice(n){
+  if(!confirm(n+' silinsin mi?')) return;
+  await del('/api/devices/'+encodeURIComponent(n));
+  msg('Silindi'); loadDevices();
+}
+
+// yedekler
+async function loadBackupsFor(n){
+  $('#bDev').value = n;
+  const $p = $$('.tabs button').find(b=>b.dataset.t==='backups');
+  $p.click();
+  await loadBackups();
+}
+
+async function loadBackups(){
+  const d = $('#bDev').value;
+  if(!d) return msg('Cihaz seç','err');
+  const list = await api('/api/backups/'+encodeURIComponent(d));
+  $('#bCount').textContent = list.length;
+  $('#bBody').innerHTML = list.length ? list.map(f=>`
+    <tr>
+      <td>${f}</td>
+      <td>
+        <a href="/api/backup/${encodeURIComponent(d)}/${encodeURIComponent(f)}" download><button class="ghost">indir</button></a>
+        <button class="r" onclick="rmBackup('${d}','${f}')">sil</button>
+      </td>
+    </tr>`).join('')
+    : '<tr><td colspan="2" style="color:var(--mu)">Yedek yok.</td></tr>';
+  $('#xA').innerHTML = $('#xB').innerHTML = list.map(f=>`<option>${f}</option>`).join('');
+}
+
+$('#bTake').onclick = async () => {
+  const d = $('#bDev').value;
+  if(!d) return msg('Cihaz seç','err');
+  msg('Yedek alınıyor (cihaz yanıtı beklenebilir)…');
+  try{
+    const r = await post('/api/backup/'+encodeURIComponent(d));
+    msg(r.success ? 'Yedek alındı: '+r.file : 'Hata: '+(r.error||'bilinmiyor'), r.success?'ok':'err');
+    loadBackups();
+  }catch(e){ msg('Hata: '+e.message,'err'); }
+};
+$('#bRefresh').onclick = loadBackups;
+$('#bDev').onchange = loadBackups;
+
+async function rmBackup(d,f){
+  if(!confirm(f+' silinsin mi?')) return;
+  await del(`/api/backup/${encodeURIComponent(d)}/${encodeURIComponent(f)}`);
+  loadBackups();
+}
+
+// restore
+async function loadRestoreFiles(){
+  const d = $('#rDev').value;
+  if(!d){ $('#rFile').innerHTML='<option>cihaz yok</option>'; return; }
+  const list = await api('/api/backups/'+encodeURIComponent(d));
+  $('#rFile').innerHTML = list.length ? list.map(f=>`<option>${f}</option>`).join('') : '<option>yedek yok</option>';
+}
+$('#rDev').onchange = loadRestoreFiles;
+$('#rRun').onclick = async () => {
+  const d = $('#rDev').value, f = $('#rFile').value;
+  if(!d || !f || f==='yedek yok') return msg('Cihaz ve yedek seç','err');
+  if(!confirm(`${d} cihazına ${f} geri yüklensin mi?\nBu işlem cihaz yapılandırmasını değiştirir.`)) return;
+  $('#rOut').textContent = 'Restore çalıştırılıyor…';
+  try{
+    const r = await post('/api/restore/'+encodeURIComponent(d), {filename:f});
+    $('#rOut').textContent = r.success
+      ? (r.stdout || 'Restore başarılı')
+      : 'HATA: ' + (r.error || r.stderr || 'bilinmiyor');
+    msg(r.success ? 'Restore tamamlandı' : 'Restore başarısız', r.success?'ok':'err');
+  }catch(e){ $('#rOut').textContent = 'HATA: '+e.message; }
+};
+
+// komutlar
+async function loadPresets(){
+  const dev = $('#cDev').value;
+  const d = await api('/api/devices');
+  const vendor = d[dev] ? d[dev].vendor : null;
+  const sets = {
+    cisco_ios:{temel:['show version','show running-config','show interface status','show ip route'],guvenlik:['show ip access-lists'],performans:['show processes cpu sorted']},
+    juniper_junos:{temel:['show version','show configuration | display set','show interfaces brief'],guvenlik:['show firewall']},
+    fortinet_fortigate:{temel:['get system status','show full-configuration','get system interface'],guvenlik:['show firewall policy']},
+    f5_bigip:{temel:['tmsh show sys version','list sys config global','tmsh show net self']},
+    dell_netvisor_os10:{temel:['show version','show running-config','show interface brief']},
+    cisco_nxos:{temel:['show version','show running-config','show interface brief']}
+  }[vendor] || {temel:['show version']};
+  const all = Object.entries(sets).flatMap(([g,cmds])=>cmds.map(c=>[g,c]));
+  $('#presetRow').innerHTML = all.map(([g,c])=>
+    `<button class="ghost" title="${g}" onclick="setCmd('${c.replace(/'/g,"\\'")}')">${c}</button>`).join('');
+}
+$('#cDev').onchange = loadPresets;
+function setCmd(c){ $('#cCmd').value = c; }
+
+$('#cRun').onclick = async () => {
+  const d = $('#cDev').value, cmd = $('#cCmd').value.trim();
+  if(!d || !cmd) return msg('Cihaz ve komut zorunlu','err');
+  $('#cOut').textContent = 'Çalıştırılıyor…';
+  try{
+    const r = await post('/api/command/'+encodeURIComponent(d), {command:cmd});
+    if(r.success){ $('#cOut').textContent = r.stdout || '(boş çıktı)'; }
+    else $('#cOut').textContent = 'HATA: '+(r.error || r.stderr || 'bilinmiyor');
+  }catch(e){ $('#cOut').textContent = 'HATA: '+e.message; }
+};
+
+$('#cSearch').oninput = e => {
+  const q = e.target.value.toLowerCase();
+  const raw = $('#cOut').textContent;
+  if(!q) { $('#cOut').textContent = raw; return; }
+  $('#cOut').innerHTML = raw.split('\n').map(l =>
+    l.toLowerCase().includes(q)
+      ? `<span class="add">${l}</span>`
+      : `<span class="meta">${l}</span>`).join('\n');
+};
+
+// diff
+$('#xDiff').onclick = async () => {
+  const d = $('#xDev').value, a = $('#xA').value, b = $('#xB').value;
+  if(!d || !a || !b) return msg('Cihaz ve iki yedek seç','err');
+  if(a === b) return msg('Aynı dosya seçildi','err');
+  const r = await api(`/api/diff/${encodeURIComponent(d)}/${encodeURIComponent(a)}/${encodeURIComponent(b)}`);
+  if(!r.diff) return msg('Diff bulunamadı','err');
+  $('#xDiffOut').innerHTML = r.diff.map(l =>
+    l.startsWith('+') ? `<span class="add">${l}</span>` :
+    l.startsWith('-') ? `<span class="del">${l}</span>` :
+    `<span class="meta">${l}</span>`).join('\n');
+  msg('Fark hazır — '+r.diff.filter(l=>l[0]==='+').length+' satır eklendi, '+
+      r.diff.filter(l=>l[0]==='-').length+' satır silindi');
+};
+
+// ayarlar
+async function loadSettings(){
+  const s = await api('/api/settings');
+  $('#sUser').value = s.ssh_user || 'admin';
+  $('#sPort').value = s.ssh_port || 22;
+  $('#sKeep').value = s.keep_backups || 5;
+  $('#sIv').value   = s.periodic_interval_minutes || 360;
+  updatePill(s.periodic_enabled);
+}
+function updatePill(on){
+  const p = $('#periodPill');
+  p.textContent = 'Zamanlayıcı ' + (on?'açık':'kapalı');
+  p.className = 'pill ' + (on?'on':'off');
+}
+$('#sSave').onclick = async () => {
+  await post('/api/settings', {
+    ssh_user: $('#sUser').value,
+    ssh_port: parseInt($('#sPort').value),
+    keep_backups: parseInt($('#sKeep').value),
+    periodic_interval_minutes: parseInt($('#sIv').value)
+  });
+  msg('Ayarlar kaydedildi');
+};
+$('#periodToggle').onclick = async () => {
+  const s = await api('/api/periodic/status');
+  await post(s.enabled ? '/api/periodic/stop' : '/api/periodic/start');
+  updatePill(!s.enabled);
+  msg('Zamanlayıcı ' + (!s.enabled?'açıldı':'durduruldu'));
+};
+
+loadDevices();
+loadSettings();
+</script>
+</body>
+</html>
